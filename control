@@ -1,10 +1,9 @@
 Package: com.zero.zerohook
 Name: ZeroHook
-Version: 0.0.3
+Version: 0.0.4
 Architecture: iphoneos-arm64
 Description: A minimal Theos tweak template built with GitHub Actions.
 Maintainer: zero
 Author: zero
 Section: Tweaks
 Depends: mobilesubstrate
-Installed-Size: 200
