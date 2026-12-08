@@ -86,7 +86,13 @@ static UIWindow *ZeroKeyWindow(void) {
         }
         if (ws.windows.count > 0) return ws.windows.firstObject;
     }
-    return app.keyWindow;   // 兜底
+    // 兜底：不限制激活状态，取任一窗口
+    for (UIScene *s in app.connectedScenes) {
+        if (![s isKindOfClass:[UIWindowScene class]]) continue;
+        UIWindowScene *ws = (UIWindowScene *)s;
+        if (ws.windows.count > 0) return ws.windows.firstObject;
+    }
+    return nil;
 }
 
 static UIViewController *ZeroTopVC(UIViewController *vc) {
@@ -108,7 +114,12 @@ static UIViewController *ZeroTopVC(UIViewController *vc) {
         if (n.topViewController) return ZeroTopVC(n.topViewController);
     }
     // 4. 子控制器兜底
-    if (vc.children.count > 0) return ZeroTopVC(vc.children.lastObject);
+    // 4. 子控制器兜底（childViewControllers 已弃用，但比 children 兼容性更好）
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    NSArray *kids = vc.childViewControllers;
+#pragma clang diagnostic pop
+    if (kids.count > 0) return ZeroTopVC(kids.lastObject);
 
     return vc;
 }
