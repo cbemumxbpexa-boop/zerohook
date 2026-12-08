@@ -1,9 +1,9 @@
-Package: com.zero.zerohook
-Name: ZeroHook
-Version: 0.0.6
+Package: com.zero.regionbypass
+Name: RegionBypass
+Version: 0.0.1
 Architecture: iphoneos-arm64
-Description: A minimal Theos tweak template built with GitHub Actions.
-Maintainer: zero
-Author: zero
+Description: Bypass region restrictions for system features.
+Maintainer: Developer
+Author: Developer
 Section: Tweaks
-Depends: mobilesubstrate
+Depends: mobilesubstrate (>= 0.9.5000)

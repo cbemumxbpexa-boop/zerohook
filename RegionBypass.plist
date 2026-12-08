@@ -1,0 +1,13 @@
+{
+    Filter = {
+        Bundles = (
+            "com.apple.Preferences",
+            "com.apple.GeoServices"
+        );
+        Executables = (
+            "networkserviceproxy",
+            "geod",
+            "Preferences"
+        );
+    };
+}

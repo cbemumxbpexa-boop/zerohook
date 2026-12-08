@@ -2,7 +2,7 @@ name: Build Tweak
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, region-bypass]
   workflow_dispatch:
 
 jobs:
@@ -46,6 +46,6 @@ jobs:
       - name: 上传 deb
         uses: actions/upload-artifact@v4
         with:
-          name: ZeroHook-deb
+          name: RegionBypass-deb
           path: packages/*.deb
           if-no-files-found: error

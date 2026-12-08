@@ -1,14 +1,13 @@
 TARGET := iphone:clang:latest:15.0
-ARCHS = arm64 arm64e
-
-# 装完之后重启这些进程（这里是目标 App 自己，通常写 SpringBoard 或具体包名）
-INSTALL_TARGET_PROCESSES = SpringBoard
+ARCHS := arm64 arm64e
+THEOS_PACKAGE_SCHEME := rootless
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = ZeroHook
+TWEAK_NAME = RegionBypass
 
-ZeroHook_FILES = Tweak.x
-ZeroHook_CFLAGS = -fobjc-arc
+RegionBypass_FILES = Tweak.x
+RegionBypass_CFLAGS = -fobjc-arc
+RegionBypass_FRAMEWORKS = Foundation
 
-include $(THEOS)/makefiles/tweak.mk
+include $(THEOS_MAKE_PATH)/tweak.mk
