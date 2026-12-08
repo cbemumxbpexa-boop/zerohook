@@ -16,6 +16,9 @@ static NSString *const kTargetBundle = @"com.tencent.xin";
 static const BOOL kShowAlert = YES;   // 注入后弹窗，调完关掉
 static const BOOL kVerbose   = YES;   // 每个 viewDidLoad 都记一行
 
+// 记录日志实际落在哪个路径（弹窗里会告诉用户）
+static NSString *ZeroLogFilePath = nil;
+
 static BOOL ZeroInTarget(void) {
     NSString *bid = [[NSBundle mainBundle] bundleIdentifier];
     return bid && [bid isEqualToString:kTargetBundle];
@@ -33,11 +36,12 @@ static void ZeroLog(NSString *fmt, ...) {
     NSString *line = [NSString stringWithFormat:@"%@  [ZeroHook] %@\n", [NSDate date], msg];
     NSData *data = [line dataUsingEncoding:NSUTF8StringEncoding];
 
-    // 优先写越狱目录（Filza 里好找），写不了就退回 App 自己的 Documents
+    // 顺序很重要：自己沙盒内的 Documents 一定有写权限，先写它
     NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
     NSArray<NSString *> *candidates = @[
+        [docs stringByAppendingPathComponent:@"ZeroHook.log"] ?: @"/tmp/ZeroHook.log",
         @"/var/mobile/Library/ZeroHook/log.txt",
-        [docs stringByAppendingPathComponent:@"ZeroHook.log"] ?: @"/tmp/ZeroHook.log"
+        @"/tmp/ZeroHook.log"
     ];
 
     NSFileManager *fm = [NSFileManager defaultManager];
@@ -45,15 +49,20 @@ static void ZeroLog(NSString *fmt, ...) {
         NSString *dir = [path stringByDeletingLastPathComponent];
         [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
 
+        BOOL ok = NO;
         if ([fm fileExistsAtPath:path]) {
             NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:path];
             if (h) {
-                @try { [h seekToEndOfFile]; [h writeData:data]; }
+                @try { [h seekToEndOfFile]; [h writeData:data]; ok = YES; }
                 @catch (NSException *e) {}
                 [h closeFile];
-                return;
             }
-        } else if ([data writeToFile:path atomically:YES]) {
+        } else {
+            ok = [data writeToFile:path atomically:YES];
+        }
+
+        if (ok) {
+            ZeroLogFilePath = path;   // 记下真正用的路径，弹窗会显示
             return;
         }
     }
@@ -101,7 +110,9 @@ static void ZeroShowAlert(NSString *msg) {
     if (kShowAlert && ZeroInTarget()) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
-            ZeroShowAlert(@"注入成功，可以开始写功能了\n日志：/var/mobile/Library/ZeroHook/log.txt");
+            ZeroShowAlert([NSString stringWithFormat:
+                           @"注入成功，可以开始写功能了\n\n日志文件：\n%@",
+                           ZeroLogFilePath ?: @"（写入失败，只能看系统日志）"]);
         });
     }
 }
