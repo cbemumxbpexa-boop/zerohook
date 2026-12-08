@@ -1,0 +1,107 @@
+// ZeroHook v0.0.2
+// 相比 v0.0.1 的改动：
+//   1. 加 ZeroLog() —— 同时写 NSLog（系统日志）和文件（Filza 可看）
+//   2. %ctor 里 1.2 秒后弹一个提示框 —— 注入成功的「肉眼可见」证据
+//
+// 要改的三处，都在下面标了 >>> 改这里 <<<
+
+#import <UIKit/UIKit.h>
+#import <Foundation/Foundation.h>
+
+// >>> 改这里 1：目标 App 的 bundle id <<<
+static NSString *const kTargetBundle = @"com.tencent.xin";
+// 想换成抖音就写 @"com.ss.iphone.ugc.Aweme"
+
+// >>> 改这里 3：调试开关 <<<
+static const BOOL kShowAlert = YES;   // 注入后弹窗，调完关掉
+static const BOOL kVerbose   = YES;   // 每个 viewDidLoad 都记一行
+
+static BOOL ZeroInTarget(void) {
+    NSString *bid = [[NSBundle mainBundle] bundleIdentifier];
+    return bid && [bid isEqualToString:kTargetBundle];
+}
+
+// ===== 日志：NSLog + 落盘 =====
+static void ZeroLog(NSString *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:ap];
+    va_end(ap);
+
+    NSLog(@"[ZeroHook] %@", msg);
+
+    NSString *line = [NSString stringWithFormat:@"%@  [ZeroHook] %@\n", [NSDate date], msg];
+    NSData *data = [line dataUsingEncoding:NSUTF8StringEncoding];
+
+    // 优先写越狱目录（Filza 里好找），写不了就退回 App 自己的 Documents
+    NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+    NSArray<NSString *> *candidates = @[
+        @"/var/mobile/Library/ZeroHook/log.txt",
+        [docs stringByAppendingPathComponent:@"ZeroHook.log"] ?: @"/tmp/ZeroHook.log"
+    ];
+
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *path in candidates) {
+        NSString *dir = [path stringByDeletingLastPathComponent];
+        [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+
+        if ([fm fileExistsAtPath:path]) {
+            NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:path];
+            if (h) {
+                @try { [h seekToEndOfFile]; [h writeData:data]; }
+                @catch (NSException *e) {}
+                [h closeFile];
+                return;
+            }
+        } else if ([data writeToFile:path atomically:YES]) {
+            return;
+        }
+    }
+}
+
+// ===== 弹窗（在主线程上弹，避免崩） =====
+static void ZeroShowAlert(NSString *msg) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *top = nil;
+        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+            if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+            for (UIWindow *w in ((UIWindowScene *)scene).windows) {
+                if (w.isKeyWindow) { top = w.rootViewController; break; }
+            }
+            if (top) break;
+        }
+        while (top.presentedViewController) top = top.presentedViewController;
+        if (!top) return;
+
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"ZeroHook"
+                                                                  message:msg
+                                                           preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+        [top presentViewController:a animated:YES completion:nil];
+    });
+}
+
+// >>> 改这里 2：要 hook 的类和方法 <<<
+// 现在是「所有 UIViewController 的 viewDidLoad」，只记录不修改
+%hook UIViewController
+
+- (void)viewDidLoad {
+    %orig;   // 原逻辑，绝不能漏
+
+    if (kVerbose && ZeroInTarget()) {
+        ZeroLog(@"%@ 的 viewDidLoad", NSStringFromClass([self class]));
+    }
+}
+
+%end
+
+%ctor {
+    ZeroLog(@"dylib 已加载，进程 = %@", [[NSBundle mainBundle] bundleIdentifier] ?: @"未知");
+
+    if (kShowAlert && ZeroInTarget()) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            ZeroShowAlert(@"注入成功，可以开始写功能了\n日志：/var/mobile/Library/ZeroHook/log.txt");
+        });
+    }
+}

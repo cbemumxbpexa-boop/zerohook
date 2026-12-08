@@ -1,0 +1,51 @@
+name: Build Tweak
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 安装依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq make git curl unzip perl libssl-dev \
+            build-essential fakeroot rsync libxml2-utils xz-utils
+
+      - name: 部署 Theos（含 Linux 交叉工具链 + SDK）
+        run: |
+          export THEOS="$HOME/theos"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+
+          # Linux 上的 iOS 交叉编译工具链（clang/ldid 等）
+          curl -sL "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-$(uname -m).tar.xz" \
+            | tar -xJf - -C "$THEOS/toolchain/"
+
+          if [ ! -x "$THEOS/toolchain/linux/iphone/bin/clang" ]; then
+            echo "工具链没装好：" ; ls -R "$THEOS/toolchain" | head -40 ; exit 1
+          fi
+
+          # 官方脚本拉 SDK
+          "$THEOS/bin/install-sdk" latest
+          ls "$THEOS/sdks"
+
+      - name: 编译打包
+        run: |
+          # THEOS_PACKAGE_SCHEME=rootless —— 生成 rootless 布局
+          make package FINALPACKAGE=1 DEBUG=0 THEOS_PACKAGE_SCHEME=rootless
+
+      - name: 上传 deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZeroHook-deb
+          path: packages/*.deb
+          if-no-files-found: error
